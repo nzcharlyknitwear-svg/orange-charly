@@ -88,6 +88,8 @@ function pick(exclude=[]){
   return best?best.id:null}
 function today(){const t=TODAY();if(!S.today||S.today.date!==t){S.today={date:t,stepId:pick(),bonus:false};save()}return S.today}
 function ping(m){const t=S.settings.topic;if(!t)return;try{fetch('https://ntfy.sh/'+t+'-status',{method:'POST',body:m})}catch(e){}}
+function saveNote(v){const f=find(today().stepId);if(!f)return;f.s.note=v;const l=logDay(TODAY());l.notes=l.notes||{};l.notes[f.s.id]=v;save()}
+function editStep(){const f=find(today().stepId);if(!f)return;const n=prompt('Edit step',f.s.text);if(n&&n.trim()){f.s.text=n.trim();save();render()}}
 function done(){ping('done:'+TODAY());const t=today();const f=find(t.stepId);const l=logDay(TODAY());
   if(f&&f.s.status!=='done'){f.s.status='done';f.s.doneOn=TODAY();l.done.push(f.s.id)}
   else if(!f&&!l.done.length)l.done.push('free');
@@ -115,6 +117,8 @@ today(){const t=today();const f=find(t.stepId);const l=S.log[TODAY()];const st=s
   ${S.settings.pause?'<div class="card">⏸ Pause mode is on. Enjoy. Streak is frozen.</div>':''}
   <div class="card today"><p class="muted" style="margin:0 0 6px;letter-spacing:2px;font-size:12px">${t.bonus?'BONUS STEP':'TODAY\'S 5-MINUTE STEP'}</p>
   ${f?`<h2>${esc(f.s.text)}</h2><span class="chip" style="background:${f.a.col};color:#fff">${esc(f.a.name)}</span><span class="chip">for "${esc(f.g.title)}"</span>${f.s.why?`<p style="margin:10px 0 0">💡 ${esc(f.s.why)}</p>`:''}
+  <textarea id="nt" rows="4" placeholder="Write here: your answer, notes, ideas..." style="margin-top:12px" oninput="saveNote(this.value)">${esc(f.s.note||'')}</textarea>
+  <button class="btn s" onclick="editStep()">✎ Edit step text</button>
   <div id="tm"></div>
   <div class="row" style="margin-top:10px">${f.s.status==='done'?'<b>✓ Done</b> <button class="btn s" onclick="bonus()">Bonus step</button>':`<button class="btn p" onclick="startTimer()">Start 5-minute timer</button><button class="btn" onclick="done();render()">Mark done</button><button class="btn" onclick="skip();render()">Skip</button>`}</div>
   <p class="muted">Starting is the hard part. Give it five minutes and let momentum carry the rest.</p>`
@@ -182,10 +186,10 @@ function renB(i){const n=prompt('Rename square',S.bingo[i]);if(n){S.bingo[i]=n;s
 function setNow(id,v){S.areas.find(a=>a.id===id).now=+v;save();render()}
 function snap(){S.wheelHistory.push({date:TODAY(),scores:Object.fromEntries(S.areas.map(a=>[a.id,a.now]))});save();toast('Snapshot saved');render()}
 function dayInfo(d){const l=S.log[d];const e=document.getElementById('di');
-  e.innerHTML=`<p><b>${d}</b>: ${l?(l.done.map(id=>{const f=find(id);return f?'✓ '+esc(f.s.text):'✓ showed up'}).join('<br>')||'no steps done')+(l.mood?'<br>Mood: '+(MO[l.mood]?MO[l.mood][1]+' '+MO[l.mood][2]:l.mood):''):'nothing logged'}</p>`}
+  e.innerHTML=`<p><b>${d}</b>: ${l?(l.done.map(id=>{const f=find(id);return f?'✓ '+esc(f.s.text)+(f.s.note?'<br><i>'+esc(f.s.note)+'</i>':''):'✓ showed up'}).join('<br>')||'no steps done')+(l.mood?'<br>Mood: '+(MO[l.mood]?MO[l.mood][1]+' '+MO[l.mood][2]:l.mood):''):'nothing logged'}</p>`}
 function openArea(id){const a=S.areas.find(x=>x.id===id);const e=document.getElementById('ad');
   e.innerHTML=`<div class="card" style="border-top:8px solid ${a.col}"><h2>${esc(a.name)}</h2><p class="muted">Now ${a.now} · target <input type="number" min="0" max="10" value="${a.target}" style="width:56px" onchange="S.areas.find(x=>x.id==='${id}').target=+this.value;save()"></p>
-  ${a.goals.map((g,gi)=>`<h3 style="margin-top:14px">${esc(g.title)}</h3>${g.q?`<p class="muted">🎯 ${esc(g.q)}</p>`:''}${g.steps.map((s,si)=>`<div class="row" style="padding:4px 0"><span style="flex:1;${s.status==='done'?'text-decoration:line-through;color:#888':''}">${esc(s.text)}${s.why?`<br><small class="muted">💡 ${esc(s.why)}</small>`:''}</span><button class="btn s" onclick="delStep('${id}',${gi},${si})">✕</button></div>`).join('')}
+  ${a.goals.map((g,gi)=>`<h3 style="margin-top:14px">${esc(g.title)}</h3>${g.q?`<p class="muted">🎯 ${esc(g.q)}</p>`:''}${g.steps.map((s,si)=>`<div class="row" style="padding:4px 0"><span style="flex:1;${s.status==='done'?'text-decoration:line-through;color:#888':''}">${esc(s.text)}${s.why?`<br><small class="muted">💡 ${esc(s.why)}</small>`:''}${s.note?`<br><small>📝 ${esc(s.note)}</small>`:''}</span><button class="btn s" onclick="delStep('${id}',${gi},${si})">✕</button></div>`).join('')}
   <div class="row"><input type="text" id="ns${gi}" placeholder="Add a 5-minute step" style="flex:1"><button class="btn s p" onclick="addStep('${id}',${gi})">Add</button></div>`).join('')}
   <div class="row" style="margin-top:14px"><input type="text" id="ng" placeholder="New goal" style="flex:1"><button class="btn s" onclick="addGoal('${id}')">Add goal</button></div></div>`;
   e.scrollIntoView({behavior:'smooth'})}
