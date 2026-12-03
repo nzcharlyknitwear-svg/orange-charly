@@ -38,8 +38,8 @@ jobs:
           M=$(at "$MORNING"); E=$(at "$EVENING")
           send "$M" "Buongiorno, Charly ☀️" "$AM_MSG" \
             "[{\"action\":\"view\",\"label\":\"Done ✓\",\"url\":\"$APP?a=done\",\"clear\":true},{\"action\":\"view\",\"label\":\"Skip\",\"url\":\"$APP?a=skip\",\"clear\":true},{\"action\":\"view\",\"label\":\"Open\",\"url\":\"$APP\",\"clear\":true}]" "orange_heart"
-          send "$E" "Day check-in 🧡" "How was today? One tap. Do not skip this." \
-            "[{\"action\":\"view\",\"label\":\"😊 Good\",\"url\":\"$APP?mood=good\",\"clear\":true},{\"action\":\"view\",\"label\":\"😐 Meh\",\"url\":\"$APP?mood=meh\",\"clear\":true},{\"action\":\"view\",\"label\":\"😩 Rough\",\"url\":\"$APP?mood=rough\",\"clear\":true}]" "orange_heart"
+          send "$E" "Evening check-in 🧡" "How was today? One tap." \
+            "[{\"action\":\"view\",\"label\":\"😄 Amazing\",\"url\":\"$APP?mood=great\",\"clear\":true},{\"action\":\"view\",\"label\":\"😊 Good\",\"url\":\"$APP?mood=good\",\"clear\":true},{\"action\":\"view\",\"label\":\"More moods…\",\"url\":\"$APP?mood=pick\",\"clear\":true}]" "orange_heart"
 
   afternoon-check:
     if: github.event.schedule != '5 22 * * *'
