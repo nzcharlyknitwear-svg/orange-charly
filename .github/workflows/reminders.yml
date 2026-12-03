@@ -1,0 +1,66 @@
+name: Orange Charly reminders
+on:
+  schedule:
+    - cron: '0 9,14,15 * * *'   # 16:00 check (Bangkok / Italy summer / Italy winter)
+    - cron: '5 22 * * *'   # nightly; schedules next day's pushes at exact local times (Italy or travel tz)
+  workflow_dispatch:
+jobs:
+  remind:
+    if: github.event.schedule == '5 22 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Schedule today's push notifications
+        env:
+          TOPIC: ${{ secrets.NTFY_TOPIC }}
+          APP: ${{ vars.APP_URL }}
+          WEEKDAY_AM: ${{ vars.WEEKDAY_MORNING || '08:30' }}
+          WEEKEND_AM: ${{ vars.WEEKEND_MORNING || '09:30' }}
+          EVENING: ${{ vars.EVENING_TIME || '20:00' }}
+          HOME_TZ: ${{ vars.TIMEZONE || 'Europe/Rome' }}
+          TRAVEL: ${{ vars.TRAVEL || '2026-12-19,2027-01-13,Asia/Bangkok' }}
+        run: |
+          now=$(date +%s)
+          TZONE=$HOME_TZ
+          IFS=, read -r TS TE TT <<< "$TRAVEL"
+          D=$(TZ=$TT date +%F)
+          if [ -n "$TT" ] && [[ "$D" > "$TS" || "$D" == "$TS" ]] && [[ "$D" < "$TE" || "$D" == "$TE" ]]; then TZONE=$TT; fi
+          BASE=$(TZ=$TZONE date +%F); [ "$(TZ=$TZONE date +%H)" -ge 20 ] && BASE=$(TZ=$TZONE date -d tomorrow +%F)
+          DOW=$(date -d "$BASE" +%u); DOY=$(date -d "$BASE" +%j)
+          if [ "$DOW" -ge 6 ]; then MORNING=$WEEKEND_AM; else MORNING=$WEEKDAY_AM; fi
+          AMS=("Your 5-minute step is ready. One dot today." "Buongiorno. Small step, big year." "Coffee + 5 minutes. You've got this." "Today's dot is waiting for you." "Start small. Start now. Then enjoy your day." "Main character morning. One tiny step." "Five minutes for future you.")
+          AM_MSG=${AMS[$((10#$DOY % 7))]}
+          at() { t=$(TZ=$TZONE date -d "$BASE $1" +%s); [ "$t" -gt "$now" ] && echo "$t" || echo ""; }
+          send() { # $1 time $2 title $3 message $4 actions-json $5 tags
+            [ -z "$1" ] && { echo "skip past time"; return; }
+            jq -n --arg t "$TOPIC" --arg ti "$2" --arg m "$3" --arg d "$1" --argjson a "$4" --arg tg "$5" \
+              '{topic:$t,title:$ti,message:$m,delay:$d,actions:$a,tags:[$tg],priority:4}' \
+            | curl -fsS -X POST -H "Content-Type: application/json" --data-binary @- https://ntfy.sh/ ; echo; }
+          M=$(at "$MORNING"); E=$(at "$EVENING")
+          send "$M" "Buongiorno, Charly ☀️" "$AM_MSG" \
+            "[{\"action\":\"view\",\"label\":\"Done ✓\",\"url\":\"$APP?a=done\",\"clear\":true},{\"action\":\"view\",\"label\":\"Skip\",\"url\":\"$APP?a=skip\",\"clear\":true},{\"action\":\"view\",\"label\":\"Open\",\"url\":\"$APP\",\"clear\":true}]" "orange_heart"
+          send "$E" "Day check-in 🧡" "How was today? One tap. Do not skip this." \
+            "[{\"action\":\"view\",\"label\":\"😊 Good\",\"url\":\"$APP?mood=good\",\"clear\":true},{\"action\":\"view\",\"label\":\"😐 Meh\",\"url\":\"$APP?mood=meh\",\"clear\":true},{\"action\":\"view\",\"label\":\"😩 Rough\",\"url\":\"$APP?mood=rough\",\"clear\":true}]" "orange_heart"
+
+  afternoon-check:
+    if: github.event.schedule != '5 22 * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harsh nudge at 16:00 if today's step is not done
+        env:
+          TOPIC: ${{ secrets.NTFY_TOPIC }}
+          APP: ${{ vars.APP_URL }}
+          HOME_TZ: ${{ vars.TIMEZONE || 'Europe/Rome' }}
+          TRAVEL: ${{ vars.TRAVEL || '2026-12-19,2027-01-13,Asia/Bangkok' }}
+        run: |
+          TZONE=$HOME_TZ
+          IFS=, read -r TS TE TT <<< "$TRAVEL"
+          D=$(TZ=$TT date +%F)
+          if [ -n "$TT" ] && [[ "$D" > "$TS" || "$D" == "$TS" ]] && [[ "$D" < "$TE" || "$D" == "$TE" ]]; then TZONE=$TT; fi
+          H=$(TZ=$TZONE date +%H); TODAY=$(TZ=$TZONE date +%F)
+          if [ "$H" != "16" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then echo "not 16:00 in $TZONE"; exit 0; fi
+          if curl -fsS "https://ntfy.sh/${TOPIC}-status/json?poll=1&since=14h" | grep -q "done:$TODAY"; then echo "already done"; exit 0; fi
+          MSGS=("Hey! Get this done. 5 minutes. Now." "No excuses. Your dot is still empty." "It's 4pm. Future you is waiting. Move." "Stop scrolling. Do the step." "You said you'd show up. Show up." "5 minutes. That's all. GO.")
+          M=${MSGS[$((10#$(date +%j) % 6))]}
+          jq -n --arg t "$TOPIC" --arg m "$M" --arg a "$APP" \
+            '{topic:$t,title:"Hey! Get this done ⚡",message:$m,priority:5,tags:["zap"],actions:[{action:"view",label:"Done ✓",url:($a+"?a=done"),clear:true},{action:"view",label:"Open",url:$a,clear:true},{action:"view",label:"Rest day",url:($a+"?a=pause"),clear:true}]}' \
+          | curl -fsS -X POST -H "Content-Type: application/json" --data-binary @- https://ntfy.sh/
