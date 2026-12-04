@@ -216,7 +216,8 @@ function copySummary(){const sum={identity:S.identity,wheel:S.areas.map(a=>({are
   navigator.clipboard.writeText(txt).then(()=>toast('Copied. Paste it to Claude.'),()=>prompt('Copy this:',txt))}
 function exportJ(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='orange-charly-backup-'+TODAY()+'.json';a.click()}
 function importJ(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{merge(JSON.parse(r.result));toast('Imported ✓');render()}catch(e){alert('Could not read that file: '+e.message)}};r.readAsText(i.files[0])};i.click()}
-function merge(p){if(p.addGoals||p.updateGoals){(p.addGoals||[]).forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(a&&!a.goals.some(g=>g.id===x.goal.id||g.title===x.goal.title))a.goals.push(x.goal)});
+function merge(p){if(p.addGoals||p.updateGoals||p.updateSteps){(p.addGoals||[]).forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(a&&!a.goals.some(g=>g.id===x.goal.id||g.title===x.goal.title))a.goals.push(x.goal)});
+    (p.updateSteps||[]).forEach(u=>steps().forEach(x=>{if(x.s.id===u.id){['text','why','how'].forEach(k=>{if(u[k]!==undefined)x.s[k]=u[k]})}}));
     (p.updateGoals||[]).forEach(u=>S.areas.forEach(a=>a.goals.forEach(g=>{if(g.id===u.id){if(u.q)g.q=u.q;if(u.title)g.title=u.title}})));
     if(p.addBingo&&!S.bingo.includes(p.addBingo)){const i=S.bingo.findIndex((b,k)=>k!==12&&!S.bingoDone.includes(k)&&/^Square|Host a dinner/.test(b));if(i>=0)S.bingo[i]=p.addBingo}
     S.today=null;save();return}
