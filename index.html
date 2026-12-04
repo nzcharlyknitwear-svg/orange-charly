@@ -216,7 +216,14 @@ function copySummary(){const sum={identity:S.identity,wheel:S.areas.map(a=>({are
   navigator.clipboard.writeText(txt).then(()=>toast('Copied. Paste it to Claude.'),()=>prompt('Copy this:',txt))}
 function exportJ(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='orange-charly-backup-'+TODAY()+'.json';a.click()}
 function importJ(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{merge(JSON.parse(r.result));toast('Imported ✓');render()}catch(e){alert('Could not read that file: '+e.message)}};r.readAsText(i.files[0])};i.click()}
-function merge(p){if(p.log&&p.areas&&p.settings){S=p;save();return}
+function merge(p){if(p.addGoals||p.updateGoals){(p.addGoals||[]).forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(a&&!a.goals.some(g=>g.id===x.goal.id||g.title===x.goal.title))a.goals.push(x.goal)});
+    (p.updateGoals||[]).forEach(u=>S.areas.forEach(a=>a.goals.forEach(g=>{if(g.id===u.id){if(u.q)g.q=u.q;if(u.title)g.title=u.title}})));
+    if(p.addBingo&&!S.bingo.includes(p.addBingo)){const i=S.bingo.findIndex((b,k)=>k!==12&&!S.bingoDone.includes(k)&&/^Square|Host a dinner/.test(b));if(i>=0)S.bingo[i]=p.addBingo}
+    S.today=null;save();return}
+  if(p.add){p.add.forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(!a)return;let g=a.goals.find(g=>g.title===x.title);
+    if(!g){g={id:x.area+'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),title:x.title,q:x.q||'',steps:[]};a.goals.push(g)}
+    x.steps.forEach((t,i)=>{if(g.steps.some(o=>o.text===t.text))return;g.steps.push({id:g.id+'-'+g.steps.length,text:t.text,why:t.why||'',how:t.how||null,status:'todo',skips:0,doneOn:null})})});S.today=null;save();return}
+if(p.log&&p.areas&&p.settings){S=p;save();return}
   const old=new Map(steps().map(x=>[x.s.text,x.s]));
   if(p.areas)S.areas=p.areas.map(a=>({id:a.id||a.name.toLowerCase().replace(/\W+/g,''),name:a.name,col:a.col||a.colour||'#FF6B1A',now:a.now??5,target:a.target??8,
     goals:(a.goals||[]).map((g,gi)=>({id:(a.id||'a')+gi+Date.now(),title:g.title,q:g.q||'',steps:(g.steps||[]).map((s,si)=>{const t=typeof s==='string'?s:s.text;const o=old.get(t);return o||{why:s.why||'',id:(a.id||'a')+gi+'-'+si+'-'+Date.now(),text:t,status:'todo',skips:0,doneOn:null}})}))}));
