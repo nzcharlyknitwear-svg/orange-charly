@@ -95,6 +95,17 @@ async function checkIt(){const v=document.getElementById('nt').value.trim();cons
   o.innerHTML=j.matches.length?'<b>'+j.matches.length+' to fix:</b><br>'+j.matches.map(m=>'• <s>'+esc(v.substr(m.offset,m.length))+'</s> → <b>'+esc((m.replacements[0]||{}).value||'?')+'</b> <span class="muted">'+esc(m.message)+'</span>').join('<br>'):'✓ No mistakes found. Bravissima!'}
   catch(e){o.innerHTML='Check failed (offline?). Use "Full correction by Claude".'}}
 function askClaude(){const v=document.getElementById('nt').value.trim();if(!v)return;window.open('https://claude.ai/new?q='+encodeURIComponent('Correct my Italian (I am A1-A2). Show the corrected version, then explain each mistake simply in English, then give how a native would say it:\n\n'+v),'_blank')}
+
+const B64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function syncUpdates(manual){const key=S.settings.syncKey;if(!key){if(manual)toast('Add your sync key first');return}
+  try{const r=await fetch('updates.json?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const list=await r.json();S.applied=S.applied||[];let n=0;
+    for(const u of list){if(S.applied.includes(u.id))continue;
+      const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(key),'PBKDF2',false,['deriveKey']);
+      const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:B64(u.salt),iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+      const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:B64(u.iv)},k,B64(u.ct));
+      merge(JSON.parse(new TextDecoder().decode(pt)));S.applied.push(u.id);save();n++}
+    if(n){toast('✨ Plan updated ('+n+')');render()}else if(manual)toast('Up to date ✓')}
+  catch(e){if(manual)toast('Sync failed: check your key')}}
 function saveNote(v){const f=find(today().stepId);if(!f)return;f.s.note=v;const l=logDay(TODAY());l.notes=l.notes||{};l.notes[f.s.id]=v;save()}
 function editStep(){const f=find(today().stepId);if(!f)return;const n=prompt('Edit step',f.s.text);if(n&&n.trim()){f.s.text=n.trim();save();render()}}
 function done(){ping('done:'+TODAY());const t=today();const f=find(t.stepId);const l=logDay(TODAY());
@@ -161,7 +172,9 @@ me(){const i=S.identity;const ed=(k,j)=>`contenteditable onblur="S.identity.${k}
   return `<p class="hand">main character identity</p><h1>Orange Charly <span class="hl">is</span></h1>
   <div class="card today"><h2>${i.words.map((w,j)=>`<span ${ed('words',j)}>${esc(w)}</span>`).join(' · ')}</h2></div>
   <div class="card"><h3>She does</h3>${i.does.map((w,j)=>`<p>✓ <span ${ed('does',j)}>${esc(w)}</span></p>`).join('')}</div>
-  <div class="card"><h3>She no longer</h3>${i.noLonger.map((w,j)=>`<p>✕ <span ${ed('noLonger',j)}>${esc(w)}</span></p>`).join('')}</div><p class="muted">Tap any line to edit.</p>`},
+  <div class="card"><h3>She no longer</h3>${i.noLonger.map((w,j)=>`<p>✕ <span ${ed('noLonger',j)}>${esc(w)}</span></p>`).join('')}</div>
+  ${i.tuesday?`<div class="card today"><h3>☀️ My ordinary Tuesday</h3>${i.tuesday.map(x=>`<p style="margin:4px 0">• ${esc(x)}</p>`).join('')}</div>`:''}
+  ${i.partnership?`<div class="card"><h3>💞 The partnership I choose</h3>${i.partnership.map(x=>`<p style="margin:4px 0">• ${esc(x)}</p>`).join('')}</div>`:''}<p class="muted">Tap any line to edit.</p>`},
 letter(){return `<h1>Letter from <span class="hl">future you</span></h1><div class="card"><p class="muted">Dated 31 December 2027</p><div class="letter" contenteditable onblur="S.letter=this.innerText;save()">${esc(letterText())}</div></div><p class="muted">Tap the letter to rewrite it.</p>`},
 play(){return `<h1>Psychology <span class="hl">playbook</span></h1>${PLAY.map(p=>`<div class="card"><h3>${p[0]}</h3><p>${p[1]}</p></div>`).join('')}`},
 fresh(){return `<h1>Fresh <span class="hl">start</span></h1><p class="hand">a bad week just means you pick it back up</p>
@@ -216,7 +229,8 @@ function copySummary(){const sum={identity:S.identity,wheel:S.areas.map(a=>({are
   navigator.clipboard.writeText(txt).then(()=>toast('Copied. Paste it to Claude.'),()=>prompt('Copy this:',txt))}
 function exportJ(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='orange-charly-backup-'+TODAY()+'.json';a.click()}
 function importJ(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{merge(JSON.parse(r.result));toast('Imported ✓');render()}catch(e){alert('Could not read that file: '+e.message)}};r.readAsText(i.files[0])};i.click()}
-function merge(p){if(p.addGoals||p.updateGoals||p.updateSteps){(p.addGoals||[]).forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(a&&!a.goals.some(g=>g.id===x.goal.id||g.title===x.goal.title))a.goals.push(x.goal)});
+function merge(p){if(p.tuesday)S.identity.tuesday=p.tuesday;if(p.partnership)S.identity.partnership=p.partnership;
+  if(p.addGoals||p.updateGoals||p.updateSteps||p.tuesday||p.partnership){(p.addGoals||[]).forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(a&&!a.goals.some(g=>g.id===x.goal.id||g.title===x.goal.title))a.goals.push(x.goal)});
     (p.updateSteps||[]).forEach(u=>steps().forEach(x=>{if(x.s.id===u.id){['text','why','how'].forEach(k=>{if(u[k]!==undefined)x.s[k]=u[k]})}}));
     (p.updateGoals||[]).forEach(u=>S.areas.forEach(a=>a.goals.forEach(g=>{if(g.id===u.id){if(u.q)g.q=u.q;if(u.title)g.title=u.title}})));
     if(p.addBingo&&!S.bingo.includes(p.addBingo)){const i=S.bingo.findIndex((b,k)=>k!==12&&!S.bingoDone.includes(k)&&/^Square|Host a dinner/.test(b));if(i>=0)S.bingo[i]=p.addBingo}
