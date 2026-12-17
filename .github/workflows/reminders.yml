@@ -1,7 +1,7 @@
 name: Orange Charly reminders
 on:
   schedule:
-    - cron: '0 9,14,15 * * *'   # 16:00 check (Bangkok / Italy summer / Italy winter)
+    - cron: '23 8,9,10,13,14,15,16 * * *'   # 16:00+ nudge window; GitHub runs can be late, so several tries
     - cron: '5 22 * * *'   # nightly; schedules next day's pushes at exact local times (Italy or travel tz)
   workflow_dispatch:
 jobs:
@@ -57,8 +57,11 @@ jobs:
           D=$(TZ=$TT date +%F)
           if [ -n "$TT" ] && [[ "$D" > "$TS" || "$D" == "$TS" ]] && [[ "$D" < "$TE" || "$D" == "$TE" ]]; then TZONE=$TT; fi
           H=$(TZ=$TZONE date +%H); TODAY=$(TZ=$TZONE date +%F)
-          if [ "$H" != "16" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then echo "not 16:00 in $TZONE"; exit 0; fi
-          if curl -fsS "https://ntfy.sh/${TOPIC}-status/json?poll=1&since=14h" | grep -q "done:$TODAY"; then echo "already done"; exit 0; fi
+          if { [ "$H" -lt 16 ] || [ "$H" -ge 20 ]; } && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then echo "outside 16-20 in $TZONE"; exit 0; fi
+          ST=$(curl -fsS "https://ntfy.sh/${TOPIC}-status/json?poll=1&since=12h" || true)
+          if echo "$ST" | grep -q "done:$TODAY"; then echo "already done"; exit 0; fi
+          if echo "$ST" | grep -q "nudged:$TODAY"; then echo "already nudged"; exit 0; fi
+          curl -fsS -d "nudged:$TODAY" "https://ntfy.sh/${TOPIC}-status" >/dev/null
           MSGS=("Hey! Get this done. 5 minutes. Now." "No excuses. Your dot is still empty." "It's 4pm. Future you is waiting. Move." "Stop scrolling. Do the step." "You said you'd show up. Show up." "5 minutes. That's all. GO.")
           M=${MSGS[$((10#$(date +%j) % 6))]}
           jq -n --arg t "$TOPIC" --arg m "$M" --arg a "$APP" \
