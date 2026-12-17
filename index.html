@@ -82,13 +82,13 @@ function find(id){return steps().find(x=>x.s.id===id)}
 function lastAreaDay(aid){let best=null;for(const[d,l]of Object.entries(S.log))for(const id of l.done){const f=find(id);if(f&&f.a.id===aid&&(!best||d>best))best=d}return best}
 function pick(exclude=[]){
   const t=TODAY();let best=null,bs=-1e9;
-  S.areas.forEach(a=>{const c=a.goals.flatMap(g=>g.steps).filter(s=>s.status==='todo'&&!exclude.includes(s.id));if(!c.length)return;
+  S.areas.forEach(a=>{const c=a.goals.flatMap(g=>g.steps).filter(s=>s.status==='todo'&&!exclude.includes(s.id)&&!(s.snooze&&s.snooze>t));if(!c.length)return;
     const last=lastAreaDay(a.id);const idle=last?daysBetween(last,t):10;
     const sc=(a.target-a.now)*2+Math.min(idle,10)+(idle>=4?20:0)+Math.random();
-    if(sc>bs){bs=sc;best=c.sort((x,y)=>y.skips-x.skips)[0]}});
+    if(sc>bs){bs=sc;best=c.sort((x,y)=>(x.skips||0)-(y.skips||0))[0]}});
   return best?best.id:null}
 function today(){const t=TODAY();if(!S.today||S.today.date!==t){S.today={date:t,stepId:pick(),bonus:false};save()}return S.today}
-function ping(m){const t=S.settings.topic;if(!t)return;try{fetch('https://ntfy.sh/'+t+'-status',{method:'POST',body:m})}catch(e){}}
+function ping(m,show){const t=S.settings.topic;if(!t){if(show)toast('Add your ntfy topic in Settings');return}fetch('https://ntfy.sh/'+t+'-status',{method:'POST',body:m}).then(r=>{S.settings.lastPing=r.ok?new Date().toLocaleString('en-GB'):'failed';save();if(show){toast(r.ok?'Linked ✓ reminders know you\'re done':'Link failed');render()}}).catch(()=>{S.settings.lastPing='failed';save();if(show)toast('Link failed (offline?)')})}
 
 async function checkIt(){const v=document.getElementById('nt').value.trim();const o=document.getElementById('itc');if(!v){o.innerHTML='Write your Italian sentences first.';return}
   o.innerHTML='Checking…';try{const r=await fetch('https://api.languagetool.org/v2/check',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'language=it&text='+encodeURIComponent(v)});const j=await r.json();
@@ -106,15 +106,27 @@ async function syncUpdates(manual){const key=S.settings.syncKey;if(!key){if(manu
       merge(JSON.parse(new TextDecoder().decode(pt)));S.applied.push(u.id);save();n++}
     if(n){toast('✨ Plan updated ('+n+')');render()}else if(manual)toast('Up to date ✓')}
   catch(e){if(manual)toast('Sync failed: check your key')}}
+
+const SYM=[['puffy','Puffy face',['None','Mild','Strong']],['sick','Feeling sick',['None','Mild','Strong']],['hair','Hair loss',['None','Some','Lots']],['energy','Energy',['Low','OK','Good']]];
+function hSet(k,v){const l=logDay(TODAY());l.health=l.health||{};l.health[k]=v;save();render()}
+function hNote(v){const l=logDay(TODAY());l.health=l.health||{};l.health.note=v;save()}
+function hAdd(){const d=document.getElementById('hd').value,w=document.getElementById('hw').value.trim();if(!d||!w)return;S.healthItems=S.healthItems||[];S.healthItems.push({date:d,what:w,notes:''});S.healthItems.sort((a,b)=>a.date<b.date?-1:1);save();render()}
+function hEdit(i,v){S.healthItems[i].notes=v;save()}
+function hDel(i){S.healthItems.splice(i,1);save();render()}
+function hCopy(){const days=Object.keys(S.log).filter(d=>S.log[d].health).sort().slice(-30);
+  const txt='Symptom log (last 30 days)\n'+days.map(d=>{const h=S.log[d].health;return d+': '+SYM.map(s=>h[s[0]]!==undefined?s[1]+' '+s[2][h[s[0]]]:'').filter(Boolean).join(', ')+(h.note?' | '+h.note:'')}).join('\n')+'\n\nAppointments/tests\n'+(S.healthItems||[]).map(x=>x.date+' '+x.what+(x.notes?' | '+x.notes:'')).join('\n');
+  navigator.clipboard.writeText(txt).then(()=>toast('Copied. Paste it to your doctor or Claude.'),()=>prompt('Copy:',txt))}
 function saveNote(v){const f=find(today().stepId);if(!f)return;f.s.note=v;const l=logDay(TODAY());l.notes=l.notes||{};l.notes[f.s.id]=v;save()}
 function editStep(){const f=find(today().stepId);if(!f)return;const n=prompt('Edit step',f.s.text);if(n&&n.trim()){f.s.text=n.trim();save();render()}}
 function done(){ping('done:'+TODAY());const t=today();const f=find(t.stepId);const l=logDay(TODAY());
   if(f&&f.s.status!=='done'){f.s.status='done';f.s.doneOn=TODAY();l.done.push(f.s.id)}
   else if(!f&&!l.done.length)l.done.push('free');
   save();confetti();toast(dayNum()==='warm-up'?'Dot filled. Warm-up dot ●':'Dot filled. Day '+dayNum()+' ●')}
-function skip(){const t=today();const f=find(t.stepId);if(!f)return;f.s.skips++;logDay(TODAY()).skipped.push(f.s.id);
-  if(f.s.skips>=2){const n=prompt('Skipped twice. Make it smaller? Edit the step:',f.s.text);if(n){f.s.text=n;f.s.skips=0}}
-  t.stepId=pick([f.s.id]);t.bonus=false;save();toast('Skipped. Nothing falls off.')}
+function addDays(n){const d=new Date();d.setDate(d.getDate()+n);return ds(d)}
+function skip(days=1,park=false){const t=today();const f=find(t.stepId);if(!f)return;f.s.skips=(f.s.skips||0)+1;logDay(TODAY()).skipped.push(f.s.id);
+  if(park)f.s.status='parked';else f.s.snooze=addDays(days);
+  t.stepId=pick([f.s.id]);t.bonus=false;save();toast(park?'Parked. Find it in Areas when you\'re ready.':days>1?'Snoozed '+days+' days. Nothing falls off.':'Skipped till tomorrow. Nothing falls off.')}
+function unpark(id){const f=find(id);if(f){f.s.status='todo';f.s.snooze=null;save();render()}}
 function bonus(){const t=today();t.stepId=pick([t.stepId]);t.bonus=true;save();render()}
 function dayNum(){const d=daysBetween(START,TODAY());return d>=0?d+1:'warm-up'}
 function isDone(d){const l=S.log[d];return l&&l.done.length>0}
@@ -140,7 +152,7 @@ today(){const t=today();const f=find(t.stepId);const l=S.log[TODAY()];const st=s
   ${/italian/i.test(f.g.title)?`<div class="row"><button class="btn s p" onclick="checkIt()">🇮🇹 Check my Italian</button><button class="btn s" onclick="askClaude()">Full correction by Claude</button></div><div id="itc" style="margin:6px 0"></div>`:''}
   <button class="btn s" onclick="editStep()">✎ Edit step text</button>
   <div id="tm"></div>
-  <div class="row" style="margin-top:10px">${f.s.status==='done'?'<b>✓ Done</b> <button class="btn s" onclick="bonus()">Bonus step</button>':`<button class="btn p" onclick="startTimer()">Start 5-minute timer</button><button class="btn" onclick="done();render()">Mark done</button><button class="btn" onclick="skip();render()">Skip</button>`}</div>
+  <div class="row" style="margin-top:10px">${f.s.status==='done'?'<b>✓ Done</b> <button class="btn s" onclick="bonus()">Bonus step</button>':`<button class="btn p" onclick="startTimer()">Start 5-minute timer</button><button class="btn" onclick="done();render()">Mark done</button><button class="btn" onclick="skip();render()">Skip (tomorrow)</button><button class="btn" onclick="skip(7);render()">Snooze 1 week</button><button class="btn" onclick="skip(0,true);render()">Park for later</button>`}</div>
   <p class="muted">Starting is the hard part. Give it five minutes and let momentum carry the rest.</p>`
   :`<h2>All steps done 🎉</h2><p>Add new steps in Areas, or import your next plan in Settings.</p>`}</div>
   ${l&&l.done.length?'<p class="hand">Today\'s dot is filled. You showed up. 🧡</p>':''}
@@ -185,7 +197,7 @@ set(){const s=S.settings;return `<h1>Settings</h1>
   <div class="card"><h3>Your name</h3><input type="text" value="${esc(S.owner)}" onchange="S.owner=this.value;save()"></div>
   <div class="card"><h3>Pause mode (travel)</h3><p class="muted">Streak frozen, paused days show grey.</p><button class="btn ${s.pause?'p':''}" onclick="S.settings.pause=!S.settings.pause;save();render()">${s.pause?'Pause ON · tap to resume':'Turn pause on'}</button></div>
   <div class="card"><h3>Push reminders</h3><p class="muted">Sent by the ntfy app (see setup guide). Buttons in the notification open this app and log your answer.</p>
-  <p>Your ntfy topic (so the 4pm nudge knows you're done):</p><input type="text" value="${esc(s.topic||'')}" placeholder="orange-charly-x7k29q" onchange="S.settings.topic=this.value.trim();save()"><p>Test links: <a href="?a=done">Done</a> · <a href="?a=skip">Skip</a> · <a href="?mood=good">Mood good</a></p></div>
+  <p>Your ntfy topic (so the 4pm nudge knows you're done):</p><input type="text" value="${esc(s.topic||'')}" placeholder="orange-charly-x7k29q" oninput="S.settings.topic=this.value.trim();save()"><br><br><button class="btn s" onclick="ping('test:'+TODAY(),true)">Test link</button> <span class="muted">Last sent: ${esc(s.lastPing||'never')}</span><p>Test links: <a href="?a=done">Done</a> · <a href="?a=skip">Skip</a> · <a href="?mood=good">Mood good</a></p></div>
   <div class="card"><h3>Backup + Claude plan</h3><button class="btn" onclick="exportJ()">Export / backup</button><button class="btn" onclick="importJ()">Import plan</button>
   <p class="muted">Import accepts a full backup, or a plan with "areas" (and optional identity, letter, bingo, roadmap). Your dots and log are kept.</p></div>
   <div class="card"><button class="btn" onclick="if(confirm('Reset everything?')){localStorage.removeItem(K);S=load();render()}">Reset all</button></div>`}};
@@ -211,7 +223,7 @@ function dayInfo(d){const l=S.log[d];const e=document.getElementById('di');
   e.innerHTML=`<p><b>${d}</b>: ${l?(l.done.map(id=>{const f=find(id);return f?'✓ '+esc(f.s.text)+(f.s.note?'<br><i>'+esc(f.s.note)+'</i>':''):'✓ showed up'}).join('<br>')||'no steps done')+(l.mood?'<br>Mood: '+(MO[l.mood]?MO[l.mood][1]+' '+MO[l.mood][2]:l.mood):''):'nothing logged'}</p>`}
 function openArea(id){const a=S.areas.find(x=>x.id===id);const e=document.getElementById('ad');
   e.innerHTML=`<div class="card" style="border-top:8px solid ${a.col}"><h2>${esc(a.name)}</h2><p class="muted">Now ${a.now} · target <input type="number" min="0" max="10" value="${a.target}" style="width:56px" onchange="S.areas.find(x=>x.id==='${id}').target=+this.value;save()"></p>
-  ${a.goals.map((g,gi)=>`<h3 style="margin-top:14px">${esc(g.title)}</h3>${g.q?`<p class="muted">🎯 ${esc(g.q)}</p>`:''}${g.steps.map((s,si)=>`<div class="row" style="padding:4px 0"><span style="flex:1;${s.status==='done'?'text-decoration:line-through;color:#888':''}">${esc(s.text)}${s.why?`<br><small class="muted">💡 ${esc(s.why)}</small>`:''}${s.note?`<br><small>📝 ${esc(s.note)}</small>`:''}</span><button class="btn s" onclick="delStep('${id}',${gi},${si})">✕</button></div>`).join('')}
+  ${a.goals.map((g,gi)=>`<h3 style="margin-top:14px">${esc(g.title)}</h3>${g.q?`<p class="muted">🎯 ${esc(g.q)}</p>`:''}${g.steps.map((s,si)=>`<div class="row" style="padding:4px 0"><span style="flex:1;${s.status==='done'?'text-decoration:line-through;color:#888':''}">${s.status==='parked'?'🅿️ ':s.snooze&&s.snooze>TODAY()?'💤 ':''}${esc(s.text)}${s.why?`<br><small class="muted">💡 ${esc(s.why)}</small>`:''}${s.note?`<br><small>📝 ${esc(s.note)}</small>`:''}</span><button class="btn s" onclick="delStep('${id}',${gi},${si})">✕</button>${s.status==='parked'?`<button class="btn s" onclick="unpark('${s.id}');openArea('${id}')">Unpark</button>`:''}</div>`).join('')}
   <div class="row"><input type="text" id="ns${gi}" placeholder="Add a 5-minute step" style="flex:1"><button class="btn s p" onclick="addStep('${id}',${gi})">Add</button></div>`).join('')}
   <div class="row" style="margin-top:14px"><input type="text" id="ng" placeholder="New goal" style="flex:1"><button class="btn s" onclick="addGoal('${id}')">Add goal</button></div></div>`;
   e.scrollIntoView({behavior:'smooth'})}
@@ -229,8 +241,9 @@ function copySummary(){const sum={identity:S.identity,wheel:S.areas.map(a=>({are
   navigator.clipboard.writeText(txt).then(()=>toast('Copied. Paste it to Claude.'),()=>prompt('Copy this:',txt))}
 function exportJ(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='orange-charly-backup-'+TODAY()+'.json';a.click()}
 function importJ(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{merge(JSON.parse(r.result));toast('Imported ✓');render()}catch(e){alert('Could not read that file: '+e.message)}};r.readAsText(i.files[0])};i.click()}
-function merge(p){if(p.tuesday)S.identity.tuesday=p.tuesday;if(p.partnership)S.identity.partnership=p.partnership;
-  if(p.addGoals||p.updateGoals||p.updateSteps||p.tuesday||p.partnership){(p.addGoals||[]).forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(a&&!a.goals.some(g=>g.id===x.goal.id||g.title===x.goal.title))a.goals.push(x.goal)});
+function merge(p){if(p.healthItems){S.healthItems=S.healthItems||[];p.healthItems.forEach(x=>{if(!S.healthItems.some(y=>y.date===x.date&&y.what===x.what))S.healthItems.push(x)})}
+  if(p.tuesday)S.identity.tuesday=p.tuesday;if(p.partnership)S.identity.partnership=p.partnership;
+  if(p.addGoals||p.updateGoals||p.updateSteps||p.tuesday||p.partnership||p.healthItems){(p.addGoals||[]).forEach(x=>{const a=S.areas.find(a=>a.id===x.area);if(a&&!a.goals.some(g=>g.id===x.goal.id||g.title===x.goal.title))a.goals.push(x.goal)});
     (p.updateSteps||[]).forEach(u=>steps().forEach(x=>{if(x.s.id===u.id){['text','why','how'].forEach(k=>{if(u[k]!==undefined)x.s[k]=u[k]})}}));
     (p.updateGoals||[]).forEach(u=>S.areas.forEach(a=>a.goals.forEach(g=>{if(g.id===u.id){if(u.q)g.q=u.q;if(u.title)g.title=u.title}})));
     if(p.addBingo&&!S.bingo.includes(p.addBingo)){const i=S.bingo.findIndex((b,k)=>k!==12&&!S.bingoDone.includes(k)&&/^Square|Host a dinner/.test(b));if(i>=0)S.bingo[i]=p.addBingo}
