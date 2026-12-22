@@ -32,8 +32,8 @@ jobs:
           at() { t=$(TZ=$TZONE date -d "$BASE $1" +%s); [ "$t" -gt "$now" ] && echo "$t" || echo ""; }
           send() { # $1 time $2 title $3 message $4 actions-json $5 tags
             [ -z "$1" ] && { echo "skip past time"; return; }
-            jq -n --arg t "$TOPIC" --arg ti "$2" --arg m "$3" --arg d "$1" --argjson a "$4" --arg tg "$5" \
-              '{topic:$t,title:$ti,message:$m,delay:$d,actions:$a,tags:[$tg],priority:4}' \
+            jq -n --arg t "$TOPIC" --arg ti "$2" --arg m "$3" --arg d "$1" --argjson a "$4" --arg tg "$5" --arg c "$APP" \
+              '{topic:$t,title:$ti,message:$m,delay:$d,actions:$a,tags:[$tg],priority:4,click:$c}' \
             | curl -fsS -X POST -H "Content-Type: application/json" --data-binary @- https://ntfy.sh/ ; echo; }
           M=$(at "$MORNING"); E=$(at "$EVENING")
           send "$M" "Buongiorno, Charly ☀️" "$AM_MSG" \
@@ -65,5 +65,5 @@ jobs:
           MSGS=("Hey! Get this done. 5 minutes. Now." "No excuses. Your dot is still empty." "It's 4pm. Future you is waiting. Move." "Stop scrolling. Do the step." "You said you'd show up. Show up." "5 minutes. That's all. GO.")
           M=${MSGS[$((10#$(date +%j) % 6))]}
           jq -n --arg t "$TOPIC" --arg m "$M" --arg a "$APP" \
-            '{topic:$t,title:"Hey! Get this done ⚡",message:$m,priority:5,tags:["zap"],actions:[{action:"view",label:"Done ✓",url:($a+"?a=done"),clear:true},{action:"view",label:"Open",url:$a,clear:true},{action:"view",label:"Rest day",url:($a+"?a=pause"),clear:true}]}' \
+            '{topic:$t,title:"Hey! Get this done ⚡",message:$m,priority:5,click:$a,tags:["zap"],actions:[{action:"view",label:"Done ✓",url:($a+"?a=done"),clear:true},{action:"view",label:"Open",url:$a,clear:true},{action:"view",label:"Rest day",url:($a+"?a=pause"),clear:true}]}' \
           | curl -fsS -X POST -H "Content-Type: application/json" --data-binary @- https://ntfy.sh/
