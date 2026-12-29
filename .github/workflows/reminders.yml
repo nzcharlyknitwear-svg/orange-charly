@@ -29,6 +29,7 @@ jobs:
           if [ "$DOW" -ge 6 ]; then MORNING=$WEEKEND_AM; else MORNING=$WEEKDAY_AM; fi
           AMS=("Your 5-minute step is ready. One dot today." "Buongiorno. Small step, big year." "Coffee + 5 minutes. You've got this." "Today's dot is waiting for you." "Start small. Start now. Then enjoy your day." "Main character morning. One tiny step." "Five minutes for future you.")
           AM_MSG=${AMS[$((10#$DOY % 7))]}
+          if [ "$(date -d "$BASE +1 day" +%d)" = "01" ]; then AM_MSG="📌 Monthly check-in today: did you hit your targets? Open the app."; fi
           at() { t=$(TZ=$TZONE date -d "$BASE $1" +%s); [ "$t" -gt "$now" ] && echo "$t" || echo ""; }
           send() { # $1 time $2 title $3 message $4 actions-json $5 tags
             [ -z "$1" ] && { echo "skip past time"; return; }
