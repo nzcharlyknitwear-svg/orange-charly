@@ -84,8 +84,10 @@ function pick(exclude=[]){
   const t=TODAY();let best=null,bs=-1e9;
   S.areas.forEach(a=>{const c=a.goals.flatMap(g=>g.steps).filter(s=>s.status==='todo'&&!exclude.includes(s.id)&&!(s.snooze&&s.snooze>t));if(!c.length)return;
     const last=lastAreaDay(a.id);const idle=last?daysBetween(last,t):10;
-    const sc=(a.target-a.now)*2+Math.min(idle,10)+(idle>=4?20:0)+Math.random();
+    const ra=S.recentAreas||[];const ri=ra.lastIndexOf(a.id);const rec=ri<0?0:(ra.length-ri<=2?40:ra.length-ri<=4?20:8);
+    const sc=(a.target-a.now)*2+Math.min(idle,10)+(idle>=4?15:0)-rec+Math.random()*6;
     if(sc>bs){bs=sc;best=c.sort((x,y)=>(x.skips||0)-(y.skips||0))[0]}});
+  if(best){const ar=find(best.id);if(ar){S.recentAreas=(S.recentAreas||[]).concat(ar.a.id).slice(-6)}}
   return best?best.id:null}
 function today(){const t=TODAY();if(!S.today||S.today.date!==t){S.today={date:t,stepId:pick(),bonus:false};save()}return S.today}
 function ping(m,show){const t=S.settings.topic;if(!t){if(show)toast('Add your ntfy topic in Settings');return}fetch('https://ntfy.sh/'+t+'-status',{method:'POST',body:m}).then(r=>{S.settings.lastPing=r.ok?new Date().toLocaleString('en-GB'):'failed';save();if(show){toast(r.ok?'Linked ✓ reminders know you\'re done':'Link failed');render()}}).catch(()=>{S.settings.lastPing='failed';save();if(show)toast('Link failed (offline?)')})}
